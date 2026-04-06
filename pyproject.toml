@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chameleon-testgen"
+version = "0.1.0"
+description = "Generate pytest tests for decorated Python functions."
+requires-python = ">=3.10"
+dependencies = ["coverage>=7.6"]
+
+[project.scripts]
+chameleon = "chameleon.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["chameleon*"]
