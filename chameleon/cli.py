@@ -123,6 +123,8 @@ def main(argv: list[str] | None = None) -> int:
                     extra_signals.append(f"scenarios={len(function.scenario_cases)}")
                 if function.property_cases:
                     extra_signals.append(f"properties={len(function.property_cases)}")
+                if function.obligations:
+                    extra_signals.append(f"obligations={len(function.obligations)}")
                 if function.applied_hints:
                     extra_signals.append("hints=" + ",".join(function.applied_hints))
                 extra_summary = ""

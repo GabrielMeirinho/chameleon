@@ -452,6 +452,8 @@ class CallGraph:
                     "target_name": call_site["target_name"],
                     "patch_path": call_site.get("patch_path"),
                     "category": call_site["category"],
+                    "line": call_site.get("line"),
+                    "module_name": call_site.get("module_name"),
                     "suggested_return_value": serialize_value(call_site.get("suggested_return_value")),
                 }
                 for call_site in self.call_sites
@@ -480,10 +482,264 @@ class CallGraph:
                     "target_name": call_site["target_name"],
                     "patch_path": call_site.get("patch_path"),
                     "category": call_site["category"],
+                    "line": call_site.get("line"),
+                    "module_name": call_site.get("module_name"),
                     "suggested_return_value": deserialize_value(call_site.get("suggested_return_value")),
                 }
                 for call_site in data.get("call_sites", [])
             ],
+        )
+
+
+@dataclass(slots=True)
+class SemanticAssignment:
+    """Describe one semantic assignment discovered in a method."""
+
+    line: int
+    target: str
+    expression: str
+    reads: list[str]
+    kind: str
+    dependencies: list[str] = field(default_factory=list)
+
+    def to_json_data(self) -> dict[str, Any]:
+        """Serialize the assignment for cache storage."""
+        return {
+            "line": self.line,
+            "target": self.target,
+            "expression": self.expression,
+            "reads": self.reads,
+            "kind": self.kind,
+            "dependencies": self.dependencies,
+        }
+
+    @classmethod
+    def from_json_data(cls, data: dict[str, Any]) -> "SemanticAssignment":
+        """Restore an assignment from cache data."""
+        return cls(
+            line=data["line"],
+            target=data["target"],
+            expression=data["expression"],
+            reads=list(data.get("reads", [])),
+            kind=data.get("kind", "assignment"),
+            dependencies=list(data.get("dependencies", [])),
+        )
+
+
+@dataclass(slots=True)
+class SemanticDependency:
+    """Describe one dependency/call boundary used by a method."""
+
+    line: int
+    target: str
+    target_name: str
+    source: str | None
+    category: str
+    boundary: str
+    role: str
+    args: list[str]
+    reads: list[str]
+
+    def to_json_data(self) -> dict[str, Any]:
+        """Serialize the dependency for cache storage."""
+        return {
+            "line": self.line,
+            "target": self.target,
+            "target_name": self.target_name,
+            "source": self.source,
+            "category": self.category,
+            "boundary": self.boundary,
+            "role": self.role,
+            "args": self.args,
+            "reads": self.reads,
+        }
+
+    @classmethod
+    def from_json_data(cls, data: dict[str, Any]) -> "SemanticDependency":
+        """Restore a dependency from cache data."""
+        return cls(
+            line=data["line"],
+            target=data["target"],
+            target_name=data["target_name"],
+            source=data.get("source"),
+            category=data["category"],
+            boundary=data["boundary"],
+            role=data["role"],
+            args=list(data.get("args", [])),
+            reads=list(data.get("reads", [])),
+        )
+
+
+@dataclass(slots=True)
+class SemanticGuard:
+    """Describe one branch/guard condition in a method."""
+
+    line: int
+    expression: str
+    reads: list[str]
+    truthy_effect: str | None
+    falsy_effect: str | None
+    dependency_targets: list[str] = field(default_factory=list)
+
+    def to_json_data(self) -> dict[str, Any]:
+        """Serialize the guard for cache storage."""
+        return {
+            "line": self.line,
+            "expression": self.expression,
+            "reads": self.reads,
+            "truthy_effect": self.truthy_effect,
+            "falsy_effect": self.falsy_effect,
+            "dependency_targets": self.dependency_targets,
+        }
+
+    @classmethod
+    def from_json_data(cls, data: dict[str, Any]) -> "SemanticGuard":
+        """Restore a guard from cache data."""
+        return cls(
+            line=data["line"],
+            expression=data["expression"],
+            reads=list(data.get("reads", [])),
+            truthy_effect=data.get("truthy_effect"),
+            falsy_effect=data.get("falsy_effect"),
+            dependency_targets=list(data.get("dependency_targets", [])),
+        )
+
+
+@dataclass(slots=True)
+class FlowNode:
+    """Describe one control-flow/data-flow node in a method CFG."""
+
+    node_id: str
+    line: int
+    kind: str
+    text: str
+    reads: list[str]
+    writes: list[str]
+    successors: list[str]
+    boundary: str | None = None
+    dependency_targets: list[str] = field(default_factory=list)
+
+    def to_json_data(self) -> dict[str, Any]:
+        """Serialize the flow node for cache storage."""
+        return {
+            "node_id": self.node_id,
+            "line": self.line,
+            "kind": self.kind,
+            "text": self.text,
+            "reads": self.reads,
+            "writes": self.writes,
+            "successors": self.successors,
+            "boundary": self.boundary,
+            "dependency_targets": self.dependency_targets,
+        }
+
+    @classmethod
+    def from_json_data(cls, data: dict[str, Any]) -> "FlowNode":
+        """Restore a flow node from cache data."""
+        return cls(
+            node_id=data["node_id"],
+            line=data["line"],
+            kind=data["kind"],
+            text=data["text"],
+            reads=list(data.get("reads", [])),
+            writes=list(data.get("writes", [])),
+            successors=list(data.get("successors", [])),
+            boundary=data.get("boundary"),
+            dependency_targets=list(data.get("dependency_targets", [])),
+        )
+
+
+@dataclass(slots=True)
+class SemanticObligation:
+    """Describe one deterministic test obligation extracted from code structure."""
+
+    obligation_id: str
+    kind: str
+    line: int | None
+    priority: str
+    description: str
+    trigger: str | None
+    expected: str
+    dependencies: list[str] = field(default_factory=list)
+
+    def to_json_data(self) -> dict[str, Any]:
+        """Serialize the obligation for cache storage."""
+        return {
+            "obligation_id": self.obligation_id,
+            "kind": self.kind,
+            "line": self.line,
+            "priority": self.priority,
+            "description": self.description,
+            "trigger": self.trigger,
+            "expected": self.expected,
+            "dependencies": self.dependencies,
+        }
+
+    @classmethod
+    def from_json_data(cls, data: dict[str, Any]) -> "SemanticObligation":
+        """Restore an obligation from cache data."""
+        return cls(
+            obligation_id=data["obligation_id"],
+            kind=data["kind"],
+            line=data.get("line"),
+            priority=data["priority"],
+            description=data["description"],
+            trigger=data.get("trigger"),
+            expected=data["expected"],
+            dependencies=list(data.get("dependencies", [])),
+        )
+
+
+@dataclass(slots=True)
+class SemanticMethod:
+    """Describe the semantic IR extracted for one method."""
+
+    parameters: list[str]
+    assignments: list[SemanticAssignment]
+    dependencies: list[SemanticDependency]
+    guards: list[SemanticGuard]
+    returns: list[str]
+    raises: list[str]
+    effects: list[str]
+    flow_nodes: list[FlowNode]
+    read_variables: list[str]
+    written_variables: list[str]
+
+    def to_json_data(self) -> dict[str, Any]:
+        """Serialize the semantic method for cache storage."""
+        return {
+            "parameters": self.parameters,
+            "assignments": [assignment.to_json_data() for assignment in self.assignments],
+            "dependencies": [dependency.to_json_data() for dependency in self.dependencies],
+            "guards": [guard.to_json_data() for guard in self.guards],
+            "returns": self.returns,
+            "raises": self.raises,
+            "effects": self.effects,
+            "flow_nodes": [flow_node.to_json_data() for flow_node in self.flow_nodes],
+            "read_variables": self.read_variables,
+            "written_variables": self.written_variables,
+        }
+
+    @classmethod
+    def from_json_data(cls, data: dict[str, Any]) -> "SemanticMethod":
+        """Restore a semantic method from cache data."""
+        return cls(
+            parameters=list(data.get("parameters", [])),
+            assignments=[
+                SemanticAssignment.from_json_data(assignment)
+                for assignment in data.get("assignments", [])
+            ],
+            dependencies=[
+                SemanticDependency.from_json_data(dependency)
+                for dependency in data.get("dependencies", [])
+            ],
+            guards=[SemanticGuard.from_json_data(guard) for guard in data.get("guards", [])],
+            returns=list(data.get("returns", [])),
+            raises=list(data.get("raises", [])),
+            effects=list(data.get("effects", [])),
+            flow_nodes=[FlowNode.from_json_data(flow_node) for flow_node in data.get("flow_nodes", [])],
+            read_variables=list(data.get("read_variables", [])),
+            written_variables=list(data.get("written_variables", [])),
         )
 
 
@@ -512,6 +768,10 @@ class TestPlan:
     complexity: ComplexityReport
     call_graph: CallGraph
     oracle: OracleDecision
+    semantic_method: SemanticMethod | None = None
+    obligations: list[SemanticObligation] = field(default_factory=list)
+    method_hash: str | None = None
+    dependency_slice_hashes: dict[str, str] = field(default_factory=dict)
 
     @property
     def source_description(self) -> str:
@@ -548,6 +808,14 @@ class TestPlan:
             "complexity": self.complexity.to_json_data(),
             "call_graph": self.call_graph.to_json_data(),
             "oracle": self.oracle.to_json_data(),
+            "semantic_method": (
+                None
+                if self.semantic_method is None
+                else self.semantic_method.to_json_data()
+            ),
+            "obligations": [obligation.to_json_data() for obligation in self.obligations],
+            "method_hash": self.method_hash,
+            "dependency_slice_hashes": self.dependency_slice_hashes,
         }
 
     @classmethod
@@ -585,6 +853,17 @@ class TestPlan:
             complexity=ComplexityReport.from_json_data(data["complexity"]),
             call_graph=CallGraph.from_json_data(data["call_graph"]),
             oracle=OracleDecision.from_json_data(data["oracle"]),
+            semantic_method=(
+                None
+                if data.get("semantic_method") is None
+                else SemanticMethod.from_json_data(data["semantic_method"])
+            ),
+            obligations=[
+                SemanticObligation.from_json_data(obligation)
+                for obligation in data.get("obligations", [])
+            ],
+            method_hash=data.get("method_hash"),
+            dependency_slice_hashes=dict(data.get("dependency_slice_hashes", {})),
         )
 
     @classmethod
@@ -647,6 +926,17 @@ class TestPlan:
                 reason=data["oracle"].get("reason"),
                 confidence=_confidence_from_legacy_function(data),
             ),
+            semantic_method=(
+                None
+                if data.get("semantic_method") is None
+                else SemanticMethod.from_json_data(data["semantic_method"])
+            ),
+            obligations=[
+                SemanticObligation.from_json_data(obligation)
+                for obligation in data.get("obligations", [])
+            ],
+            method_hash=data.get("method_hash"),
+            dependency_slice_hashes=dict(data.get("dependency_slice_hashes", {})),
         )
 
 
@@ -738,6 +1028,17 @@ class ModuleAnalysis:
                     "complexity": plan.complexity.to_json_data(),
                     "call_graph": plan.call_graph.to_json_data(),
                     "oracle": plan.oracle.to_json_data(),
+                    "semantic_method": (
+                        None
+                        if plan.semantic_method is None
+                        else plan.semantic_method.to_json_data()
+                    ),
+                    "obligations": [
+                        obligation.to_json_data()
+                        for obligation in plan.obligations
+                    ],
+                    "method_hash": plan.method_hash,
+                    "dependency_slice_hashes": plan.dependency_slice_hashes,
                 }
                 for plan in self.test_plans
             ],

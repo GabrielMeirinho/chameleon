@@ -139,6 +139,33 @@ def _format_review_note(test_plan: TestPlan) -> str:
     return "Exact inference stayed inside a small atomic local function."
 
 
+def _format_semantic_summary(test_plan: TestPlan) -> str:
+    """Return a short semantic-IR summary for one function section."""
+    semantic_method = test_plan.semantic_method
+    if semantic_method is None:
+        return "semantic_ir=none"
+    return (
+        f"guards={len(semantic_method.guards)}, "
+        f"dependencies={len(semantic_method.dependencies)}, "
+        f"flow_nodes={len(semantic_method.flow_nodes)}, "
+        f"obligations={len(test_plan.obligations)}"
+    )
+
+
+def _render_obligation_comments(test_plan: TestPlan) -> list[str]:
+    """Render extracted semantic obligations as comment lines."""
+    if not test_plan.obligations:
+        return []
+    lines = ["# Deterministic obligations extracted from code structure:"]
+    for obligation in test_plan.obligations:
+        priority = obligation.priority.upper()
+        location = "" if obligation.line is None else f" line {obligation.line}"
+        lines.append(f"# - [{priority}] {obligation.kind}{location}: {obligation.description}")
+        lines.append(f"#   Expectation: {obligation.expected}")
+    lines.append("")
+    return lines
+
+
 def _render_block_comment(lines: list[str]) -> list[str]:
     """Render a simple visual separator used in generated test files."""
     rendered = ["# ---------------------------------------------------------------------------"]
@@ -496,6 +523,7 @@ def _render_function_section(test_plan: TestPlan, source_display_path: str) -> l
             f"Confidence: {oracle.confidence}",
             f"Complexity: {_format_complexity_summary(test_plan)}",
             f"Call graph: {_format_call_graph_summary(test_plan)}",
+            f"Semantic: {_format_semantic_summary(test_plan)}",
             "Developer hints: "
             + (", ".join(test_plan.applied_hints) if test_plan.applied_hints else "none"),
         ]
@@ -515,6 +543,7 @@ def _render_function_section(test_plan: TestPlan, source_display_path: str) -> l
                 "",
             ]
         )
+    lines.extend(_render_obligation_comments(test_plan))
     if test_plan.scenario_cases:
         for scenario_case in test_plan.scenario_cases:
             lines.extend(_render_scenario_test(test_plan, scenario_case))

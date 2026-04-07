@@ -11,7 +11,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
-from .models import ModuleAnalysis
+from .models import ModuleAnalysis, TestPlan
 
 
 def _framework_fingerprint() -> str:
@@ -30,7 +30,7 @@ def _framework_fingerprint() -> str:
 class TestPlanCache:
     """Persist and restore module analyses for one project root."""
 
-    CACHE_VERSION = 3
+    CACHE_VERSION = 4
 
     def __init__(self, project_root: Path, cache_dir_name: str = ".chameleon", filename: str = "cache.json") -> None:
         self.project_root = project_root.resolve()
@@ -52,6 +52,34 @@ class TestPlanCache:
             return None
         return ModuleAnalysis.from_json_data(entry["analysis"], cache_state="cached")
 
+    def get_method(
+        self,
+        source_path: Path,
+        qualname: str,
+        *,
+        method_hash: str,
+        dependency_slice_hashes: dict[str, str],
+    ) -> TestPlan | None:
+        """Return one cached method plan when its callable-level inputs still match."""
+        entry = self._entries.get(self._cache_key(source_path))
+        if entry is None:
+            return None
+        if entry.get("version") != self.CACHE_VERSION:
+            return None
+        if entry.get("framework_fingerprint") != self.framework_fingerprint:
+            return None
+        methods = entry.get("methods")
+        if not isinstance(methods, dict):
+            return None
+        method_entry = methods.get(qualname)
+        if not isinstance(method_entry, dict):
+            return None
+        if method_entry.get("method_hash") != method_hash:
+            return None
+        if method_entry.get("dependency_slice_hashes") != dependency_slice_hashes:
+            return None
+        return TestPlan.from_json_data(method_entry["plan"])
+
     def set(self, analysis: ModuleAnalysis) -> None:
         """Store a module analysis in memory until the cache is saved."""
         self._entries[self._cache_key(Path(analysis.file_path))] = {
@@ -59,6 +87,14 @@ class TestPlanCache:
             "framework_fingerprint": self.framework_fingerprint,
             "dependency_hashes": analysis.dependency_hashes,
             "analysis": analysis.to_json_data(),
+            "methods": {
+                test_plan.qualname: {
+                    "method_hash": test_plan.method_hash,
+                    "dependency_slice_hashes": test_plan.dependency_slice_hashes,
+                    "plan": test_plan.to_json_data(),
+                }
+                for test_plan in analysis.test_plans
+            },
         }
 
     def prune(self, source_files: list[Path]) -> None:
